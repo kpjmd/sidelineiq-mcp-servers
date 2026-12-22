@@ -344,6 +344,25 @@ plus what a section edit needs that a title did not:
   same object is the version row's `edit_diff`. No reader-facing correction note
   — the handoff contract and the kpjmd builder are unchanged.
 
+### A published injury post is corrected at the top
+
+`web_correct_published_post` (`correctPublishedPost`) replaces the text of one
+PUBLISHED post and puts a public note ABOVE it. Built 2026-12-21 for the Anthony
+Edwards post, whose whole article rested on a wrong surgery date.
+`web_apply_correction` is unchanged: it appends a line at the bottom and edits one
+of four fields, so the reader would still meet every false sentence first.
+
+- **MD only**, role and name re-derived from `corrector_user_id`.
+- **One statement**: the update and a `published_post_corrected` audit row
+  (`entity_type: 'injury_post'`) whose payload holds the COMPLETE previous row.
+  It is the only surviving copy of what was published; never reduce it to a hash.
+- **`expected_version` is required** and re-checked inside the statement, so a
+  repeat call cannot apply twice.
+- **It cannot re-post.** Social ids, status and `created_at` are not in the SET
+  list, and ApprovalSync skips any row with a social id and ages on `created_at`.
+- It does not touch the injury thread. Correct its dates with
+  `web_thread_update_dates`.
+
 ### The Prognosis Ledger is immutable by trigger, not by convention
 
 Migration 026 adds the ledger (agents `docs/paratrOs Prognosis Ledger — Working

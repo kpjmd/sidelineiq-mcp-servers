@@ -1288,6 +1288,44 @@ export function registerWebTools(server: McpServer): void {
     },
   );
 
+  // ── web_correct_published_post ──────────────────────────────────────
+  // For an article that is wrong, not a field that is wrong: replaces the text
+  // and puts the note at the TOP. web_apply_correction stays the append-only one.
+  server.tool(
+    "web_correct_published_post",
+    "Correct the text of one PUBLISHED injury post. MD-only: the role and name are re-derived from corrector_user_id. Replaces any of headline, clinical_summary, injury_type, injury_date, the return window and the week 2/4/8 probabilities (omitted fields keep their stored value) and puts correction_note at the TOP of clinical_summary. In the same statement it bumps version and correction_count, sets corrected_at, and writes a published_post_corrected audit row holding the complete previous row. Refuses any other status, and refuses when expected_version is not the stored version, so a repeat call cannot apply twice. Never changes slug, status, social ids, created_at or the md_review fields, never posts to X or Farcaster, and does not touch the injury thread.",
+    {
+      post_id: z.string().uuid(),
+      expected_version: z.number().int().positive().describe("The version web_get_post returned; the call is refused if it has moved"),
+      corrector_user_id: z.string().uuid().describe("MD user id (UUID); role and name re-derived from the DB"),
+      correction_note: z.string().trim().min(1).describe("Public: what was wrong and what is right. Shown above the article"),
+      headline: z.string().trim().min(1).max(120).optional(),
+      clinical_summary: z.string().trim().min(1).optional().describe("The whole corrected article, WITHOUT the note"),
+      injury_type: z.string().trim().min(1).max(255).optional(),
+      injury_date: z.string().date().optional().describe("YYYY-MM-DD"),
+      return_to_play_min_weeks: z.number().int().min(0).optional().describe("TOTAL weeks from injury_date, not weeks remaining"),
+      return_to_play_max_weeks: z.number().int().min(0).optional().describe("TOTAL weeks from injury_date, not weeks remaining"),
+      rtp_probability_week_2: z.number().min(0).max(1).optional(),
+      rtp_probability_week_4: z.number().min(0).max(1).optional(),
+      rtp_probability_week_8: z.number().min(0).max(1).optional(),
+    },
+    // Not destructive: the audit row keeps the whole previous post. Not
+    // idempotent: a replay is refused on the version, which is not a no-op.
+    {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+    async (input) => {
+      try {
+        return toolSuccess(await client.correctPublishedPost(input));
+      } catch (err) {
+        return handleToolError(err, logger);
+      }
+    },
+  );
+
   // ── web_get_entity_for_post ─────────────────────────────────────────
   server.tool(
     "web_get_entity_for_post",
