@@ -270,6 +270,32 @@ export function assertMdConfirmations(
   }
 }
 
+// The identity half alone, for edits that carry a physician's name in public but
+// no desk attestation (web_correct_published_post). The role comes from the DB,
+// and the name must exist because the audit row records who made the correction.
+export function assertNamedPhysician(user: User | null, userId: string): User & { name: string } {
+  if (!user) {
+    throw new McpToolError(
+      `Corrector ${userId} not found`,
+      "corrector_user_id must be a known users.id (a UUID = session.user.id).",
+    );
+  }
+  if (user.role !== "md") {
+    throw new McpToolError(
+      `Corrector ${userId} has role '${user.role}', not 'md'`,
+      "Only a physician may correct a published post.",
+    );
+  }
+  const name = user.name?.trim();
+  if (!name || name.toLowerCase() === "system") {
+    throw new McpToolError(
+      `Corrector ${userId} has no usable name on record`,
+      "Set the physician's name with web_upsert_user first; the audit row records it.",
+    );
+  }
+  return { ...user, name };
+}
+
 // ── Slugs ──────────────────────────────────────────────────────────────
 // Lowercase, strip non-alphanumerics, collapse whitespace/dashes, trim, cap
 // length. Shared by injury-post and desk-post slug generation.

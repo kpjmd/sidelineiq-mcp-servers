@@ -34,6 +34,7 @@ import {
   resolveActualIso,
   assertCanAttest,
   assertMdConfirmations,
+  assertNamedPhysician,
   slugify,
   summarizeCtaClicks,
 } from "./service.js";
@@ -566,6 +567,29 @@ export interface CandidateListItem extends DeskCandidate {
 // session) re-derives role from here via getUser; it never trusts a role string
 // supplied by the caller. The frontend reaches these only through MCP tools.
 export type UserRole = "md" | "editor";
+
+export interface CorrectPublishedPostInput {
+  post_id: string;
+  expected_version: number;
+  corrector_user_id: string;
+  correction_note: string;
+  headline?: string;
+  clinical_summary?: string;
+  injury_type?: string;
+  injury_date?: string;
+  return_to_play_min_weeks?: number;
+  return_to_play_max_weeks?: number;
+  rtp_probability_week_2?: number;
+  rtp_probability_week_4?: number;
+  rtp_probability_week_8?: number;
+}
+
+export interface CorrectPublishedPostResult {
+  post: InjuryPost;
+  /** The complete row as it stood before this correction. */
+  previous: InjuryPost;
+  audit_id: string;
+}
 
 export interface User {
   id: string;
@@ -2025,6 +2049,107 @@ export class WebDatabaseClient {
     return {
       post: normalizePostDates(rows[0] as InjuryPost),
       previous_value: previousValue,
+    };
+  }
+
+  /**
+   * Replace the text of a PUBLISHED post, with a public note on top.
+   *
+   * applyCorrection only appends a line at the bottom, which is no use when the
+   * article itself is wrong: the reader meets every false sentence first.
+   *
+   * One statement does everything. `prev` locks the row only while it is still
+   * PUBLISHED at the expected version; the update and the audit row both read
+   * from it, so neither can land without the other and a repeat call matches
+   * nothing. The audit payload holds the whole previous row, not a hash, because
+   * it is the only surviving copy of what was published.
+   *
+   * slug, status, the social ids, created_at and every md_review column are not
+   * in the SET list. updated_at moves; nothing re-posts on it (the agents'
+   * ApprovalSync ages a row on created_at and skips any row with a social id).
+   */
+  async correctPublishedPost(input: CorrectPublishedPostInput): Promise<CorrectPublishedPostResult> {
+    const user = assertNamedPhysician(await this.getUser(input.corrector_user_id), input.corrector_user_id);
+
+    const beforeRows = await this.sql`SELECT * FROM injury_posts WHERE id = ${input.post_id}`;
+    if (beforeRows.length === 0) {
+      throw new McpToolError(`Post ${input.post_id} not found`, "Verify the post_id.");
+    }
+    const before = beforeRows[0] as InjuryPost;
+    if (before.status !== "PUBLISHED") {
+      throw new McpToolError(
+        `Post ${input.post_id} is ${before.status}, not PUBLISHED`,
+        "This tool corrects what an audience has already read. Edit a queued post in the review UI.",
+      );
+    }
+    if (before.version !== input.expected_version) {
+      throw new McpToolError(
+        `Post ${input.post_id} is at version ${before.version}, not ${input.expected_version}`,
+        "The correction may already have been applied, or the post changed. Re-read it with web_get_post before retrying.",
+      );
+    }
+    // The merged window, since either bound may be left at its stored value.
+    const minWeeks = input.return_to_play_min_weeks ?? before.return_to_play_min_weeks;
+    const maxWeeks = input.return_to_play_max_weeks ?? before.return_to_play_max_weeks;
+    if (minWeeks != null && maxWeeks != null && minWeeks > maxWeeks) {
+      throw new McpToolError(
+        `Return window ${minWeeks}-${maxWeeks} weeks is inverted`,
+        "return_to_play_min_weeks must not exceed return_to_play_max_weeks.",
+      );
+    }
+
+    const summary = `${input.correction_note}\n\n${input.clinical_summary ?? before.clinical_summary}`;
+
+    const rows = await this.sql`
+      WITH prev AS (
+        SELECT * FROM injury_posts
+        WHERE id = ${input.post_id} AND status = 'PUBLISHED' AND version = ${input.expected_version}
+        FOR UPDATE
+      ),
+      u AS (
+        UPDATE injury_posts p SET
+          headline = COALESCE(${input.headline ?? null}::text, p.headline),
+          clinical_summary = ${summary},
+          injury_type = COALESCE(${input.injury_type ?? null}::text, p.injury_type),
+          injury_date = COALESCE(${input.injury_date ?? null}::date, p.injury_date),
+          return_to_play_min_weeks = COALESCE(${input.return_to_play_min_weeks ?? null}::int, p.return_to_play_min_weeks),
+          return_to_play_max_weeks = COALESCE(${input.return_to_play_max_weeks ?? null}::int, p.return_to_play_max_weeks),
+          rtp_probability_week_2 = COALESCE(${input.rtp_probability_week_2 ?? null}::numeric, p.rtp_probability_week_2),
+          rtp_probability_week_4 = COALESCE(${input.rtp_probability_week_4 ?? null}::numeric, p.rtp_probability_week_4),
+          rtp_probability_week_8 = COALESCE(${input.rtp_probability_week_8 ?? null}::numeric, p.rtp_probability_week_8),
+          corrected_at = NOW(),
+          correction_count = p.correction_count + 1,
+          version = p.version + 1,
+          updated_at = NOW()
+        FROM prev
+        WHERE p.id = prev.id
+        RETURNING p.*
+      ),
+      a AS (
+        INSERT INTO audit_log (actor, actor_id, entity_type, entity_id, action, payload)
+        SELECT 'md', ${input.corrector_user_id}, 'injury_post', prev.id, 'published_post_corrected',
+          jsonb_build_object(
+            'corrected_by', ${user.name}::text,
+            'correction_note', ${input.correction_note}::text,
+            'previous', to_jsonb(prev),
+            'corrected', to_jsonb(u)
+          )
+        FROM prev JOIN u ON u.id = prev.id
+        RETURNING id
+      )
+      SELECT u.*, (SELECT id FROM a) AS audit_id FROM u
+    `;
+    if (rows.length === 0) {
+      throw new McpToolError(
+        `Post ${input.post_id} changed concurrently`,
+        "Nothing was written. Re-read it with web_get_post and retry.",
+      );
+    }
+    const { audit_id, ...post } = rows[0] as InjuryPost & { audit_id: string };
+    return {
+      post: normalizePostDates(post as InjuryPost),
+      previous: normalizePostDates(before),
+      audit_id,
     };
   }
 

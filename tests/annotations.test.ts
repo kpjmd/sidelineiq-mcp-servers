@@ -142,6 +142,8 @@ const WEB: Record<string, Hints> = {
   web_set_team_coverage: [false, false, true, false],
   // Appends the correction note into the public clinical_summary; no undo.
   web_apply_correction: [false, true, false, false],
+  // The audit row keeps the whole previous post; a replay is refused on version.
+  web_correct_published_post: [false, false, false, false],
   web_get_entity_for_post: READ,
   web_get_entity: READ,
   web_get_published_desk_post_for_entity: READ,
@@ -251,7 +253,7 @@ const TWITTER: Record<string, Hints> = {
 };
 
 const SERVERS = [
-  { label: "web", register: registerWebTools, expected: WEB, count: 90 },
+  { label: "web", register: registerWebTools, expected: WEB, count: 91 },
   { label: "farcaster", register: registerFarcasterTools, expected: FARCASTER, count: 6 },
   { label: "twitter", register: registerTwitterTools, expected: TWITTER, count: 6 },
 ] as const;
@@ -302,12 +304,12 @@ describe.each(SERVERS)("$label tool annotations", ({ register, expected, count }
 });
 
 describe("annotation coverage across all servers", () => {
-  it("covers all 102 tools", () => {
+  it("covers all 103 tools", () => {
     const total = SERVERS.reduce(
       (sum, { register }) => sum + Object.keys(annotationsByTool(register)).length,
       0,
     );
 
-    expect(total).toBe(102);
+    expect(total).toBe(103);
   });
 });
