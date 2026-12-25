@@ -73,21 +73,20 @@ export interface DeskMeta {
   anatomy_diagram_alt?: string;
 }
 
-// Keys of TOOL_DESTINATIONS in KPJMD-website/scripts/build-injury-desk.js. The
-// builder only warns on an unknown key (the "If This Were You" CTA silently
-// drops), so the linter warns too rather than blocking. Keep in sync by hand —
-// the two repos do not share a package.
+// Keys of TOOL_DESTINATIONS in KPJMD-website/scripts/build-injury-desk.js, less
+// `default`. The builder sends an unknown key to the general /ask/ page, so the
+// linter warns rather than blocking. Keep in sync by hand, with the frontend's
+// RELEVANT_TOOLS in MetaEditor.tsx too — the repos do not share a package.
 export const RELEVANT_TOOL_KEYS = [
   "acl",
   "achilles",
-  "shoulder",
-  "hamstring",
-  "meniscus",
-  "rotator-cuff",
-  "ucl",
-  "concussion",
   "ankle",
+  "hamstring",
   "hip",
+  "knee",
+  "meniscus",
+  "regenerative",
+  "shoulder",
 ] as const;
 
 // Read a JSONB column into a fully-populated DeskSections. Missing keys become

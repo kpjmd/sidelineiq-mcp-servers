@@ -290,7 +290,7 @@ export function checkMetaAdvisories(meta: DeskMeta | null | undefined): LintFind
     findings.push({
       code: "unknown_relevant_tool",
       severity: "warning",
-      message: `relevant_tool "${meta.relevant_tool}" is not a known TOOL_DESTINATIONS key. The "If This Were You" CTA will be dropped from the page. Known keys: ${RELEVANT_TOOL_KEYS.join(", ")}.`,
+      message: `relevant_tool "${meta.relevant_tool}" is not a known TOOL_DESTINATIONS key. The "If This Were You" CTA will link to the general Ask AequOs page. Known keys: ${RELEVANT_TOOL_KEYS.join(", ")}.`,
     });
   }
 
