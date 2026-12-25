@@ -5,6 +5,8 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { createLogger } from "../../shared/logger.js";
 import { requireMcpAuth } from "../../shared/auth.js";
 import { registerWebTools } from "./tools.js";
+import { WebDatabaseClient } from "./client.js";
+import { withSiteRefresh } from "./site-refresh.js";
 import { withInputKeyPolicy } from "../../shared/input-key-policy.js";
 import { fileURLToPath } from "node:url";
 
@@ -23,7 +25,10 @@ export function createWebServer(): { app: express.Express; port: number } {
         { name: "sidelineiq-web", version: "1.0.0" },
         { capabilities: { tools: {} } },
       );
-      registerWebTools(withInputKeyPolicy(mcpServer));
+      const db = new WebDatabaseClient();
+      registerWebTools(
+        withSiteRefresh(withInputKeyPolicy(mcpServer), async (id) => (await db.getPost(id))?.slug ?? null),
+      );
 
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
