@@ -1315,6 +1315,7 @@ describe("Web MCP Server", () => {
     const resolvedRow = {
       player_id: "aa0e8400-e29b-41d4-a716-446655440000",
       full_name: "Test Player",
+      position: "DE",
       prominence_tier: 2,
       current_team_id: "cc0e8400-e29b-41d4-a716-446655440000",
       current_team_name: "Test Club",
@@ -1418,6 +1419,21 @@ describe("Web MCP Server", () => {
       await tool.handler({ name: "Test Player", sport: "NBA" }, {});
 
       expect(capturedSql()).not.toContain("p.espn_athlete_id = ");
+    });
+
+    it.each([
+      ["by id", { name: "Test Player", sport: "NBA", espn_athlete_id: "1" }],
+      ["by id, no sport", { name: "Test Player", espn_athlete_id: "1" }],
+      ["by name", { name: "Test Player", sport: "NBA" }],
+      ["by name, no sport", { name: "Test Player" }],
+    ])("resolve_player returns the roster position %s", async (_label, args) => {
+      mockSql.mockResolvedValueOnce([resolvedRow]);
+      const tool = getTool(createTestServer(), "web_resolve_player");
+
+      const result = (await tool.handler(args, {})) as { content: Array<{ text: string }> };
+
+      expect(capturedSql()).toContain("p.position");
+      expect(JSON.parse(result.content[0].text).player.position).toBe("DE");
     });
 
     it("resolve_player returns the team's sync timestamp", async () => {

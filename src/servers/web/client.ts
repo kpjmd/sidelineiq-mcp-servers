@@ -291,6 +291,9 @@ export interface Player {
 export interface ResolvedPlayer {
   player_id: string;
   full_name: string;
+  /** ESPN's roster abbreviation ("DE", "WR"). NULL when the roster carries none.
+   *  Without it a post-writer has nothing to read and guesses. */
+  position: string | null;
   current_team_id: string | null;
   current_team_name: string | null;
   current_team_abbreviation: string | null;
@@ -1918,7 +1921,7 @@ export class WebDatabaseClient {
       const byId = sport
         ? await this.sql`
             SELECT
-              p.id AS player_id, p.full_name, p.prominence_tier,
+              p.id AS player_id, p.full_name, p.position, p.prominence_tier,
               p.current_team_id, t.name AS current_team_name, t.abbreviation AS current_team_abbreviation,
               t.last_synced_at AS current_team_synced_at,
               p.retired_at
@@ -1931,7 +1934,7 @@ export class WebDatabaseClient {
           `
         : await this.sql`
             SELECT
-              p.id AS player_id, p.full_name, p.prominence_tier,
+              p.id AS player_id, p.full_name, p.position, p.prominence_tier,
               p.current_team_id, t.name AS current_team_name, t.abbreviation AS current_team_abbreviation,
               t.last_synced_at AS current_team_synced_at,
               p.retired_at
@@ -1961,7 +1964,7 @@ export class WebDatabaseClient {
     const rows = sport
       ? await this.sql`
           SELECT
-            p.id AS player_id, p.full_name, p.prominence_tier,
+            p.id AS player_id, p.full_name, p.position, p.prominence_tier,
             p.current_team_id, t.name AS current_team_name, t.abbreviation AS current_team_abbreviation,
             t.last_synced_at AS current_team_synced_at,
             p.retired_at
@@ -1974,7 +1977,7 @@ export class WebDatabaseClient {
         `
       : await this.sql`
           SELECT
-            p.id AS player_id, p.full_name, p.prominence_tier,
+            p.id AS player_id, p.full_name, p.position, p.prominence_tier,
             p.current_team_id, t.name AS current_team_name, t.abbreviation AS current_team_abbreviation,
             t.last_synced_at AS current_team_synced_at,
             p.retired_at
